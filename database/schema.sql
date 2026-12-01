@@ -10,7 +10,9 @@ CREATE TABLE IF NOT EXISTS Clinicas (
   especialidade VARCHAR(100) NULL,
   email         VARCHAR(150) NOT NULL UNIQUE,
   senha_hash    VARCHAR(100) NULL,              
-  codigo        CHAR(8) NOT NULL UNIQUE,         
+  codigo        CHAR(8) NOT NULL UNIQUE,  
+  cnpj          CHAR(14) NULL,
+  status        ENUM('pendente','aprovada', 'rejeitada', 'suspensa') NOT NULL DEFAULT 'pendente',       
   criado_em     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -87,4 +89,12 @@ CREATE TABLE IF NOT EXISTS RedefinicoesSenha (
   token_hash  CHAR(64) NOT NULL UNIQUE,           
   expira_em   DATETIME NOT NULL,
   usado       TINYINT(1) NOT NULL DEFAULT 0
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS Administradores (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    nome VARCHAR(150) NOT NULL,
+    email VARCHAR(150) NOT NULL UNIQUE,
+    senha_hash VARCHAR(255) NOT NULL,
+    criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;

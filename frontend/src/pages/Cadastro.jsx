@@ -13,7 +13,7 @@ export default function Cadastro() {
   const codigo = params.get('codigo') || ''; // link de convite da clínica
   const [perfil, setPerfil] = useState(codigo ? 'paciente' : 'clinica');
   const [f, setF] = useState({
-    responsavel: '', nome: '', telefone: '', cidade: '', especialidade: '',
+    responsavel: '', nome: '', telefone: '', cidade: '', especialidade: '', cnpj: '',
     data_nascimento: '', tipo_pele: '', email: '', senha: '', confirmar: '',
   });
   const [erro, setErro] = useState('');
@@ -31,9 +31,17 @@ export default function Cadastro() {
     setEnviando(true);
     try {
       const corpo = ehClinica
-        ? { responsavel: f.responsavel, nome: f.nome, telefone: f.telefone, cidade: f.cidade, especialidade: f.especialidade, email: f.email, senha: f.senha }
+        ? { responsavel: f.responsavel, nome: f.nome, telefone: f.telefone, cidade: f.cidade, especialidade: f.especialidade, cnpj: f.cnpj, email: f.email, senha: f.senha }
         : { nome: f.nome, telefone: f.telefone, data_nascimento: f.data_nascimento, tipo_pele: f.tipo_pele, email: f.email, senha: f.senha, codigo_clinica: codigo };
-      concluir(await api.post(`/auth/${perfil}/register`, corpo));
+      const dados = await api.post(`/auth/${perfil}/register`, corpo);
+
+      if (ehClinica && dados.status === 'pendente') {
+        alert(dados.mensagem);
+        return;
+     }
+
+concluir(dados);
+
     } catch (err) { setErro(err.message); }
     finally { setEnviando(false); }
   }
@@ -41,13 +49,20 @@ export default function Cadastro() {
   return (
     <AuthCasca subtitulo="Crie sua conta para começar">
       <SeletorPerfil perfil={perfil} aoMudar={setPerfil} />
-      <div className="mt-4"><BotaoGoogle perfil={perfil} aoEntrar={concluir} aoErro={setErro} /></div>
-      <Divisor />
+      {!ehClinica && (
+  <>
+    <div className="mt-4">
+      <BotaoGoogle perfil={perfil} aoEntrar={concluir} aoErro={setErro} />
+    </div>
+    <Divisor />
+  </>
+)}
       <form onSubmit={enviar} className="space-y-4">
         {ehClinica ? (
           <>
             <CampoIcone id="resp" rotulo="Seu nome" placeholder="Como devemos te chamar" required value={f.responsavel} onChange={set('responsavel')} autoComplete="name" />
             <CampoIcone id="nome" rotulo="Nome da clínica" placeholder="Clínica Bella Pele" required value={f.nome} onChange={set('nome')} />
+            <CampoIcone id="cnpj" rotulo="CNPJ" placeholder="00.000.000/0000-00" required value={f.cnpj} onChange={set('cnpj')} />
             <div className="grid gap-4 sm:grid-cols-2">
               <CampoIcone id="tel" rotulo="Telefone" placeholder="(11) 90000-0000" type="tel" value={f.telefone} onChange={set('telefone')} />
               <CampoIcone id="cid" rotulo="Cidade" placeholder="São Paulo" value={f.cidade} onChange={set('cidade')} />

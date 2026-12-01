@@ -8,6 +8,7 @@ import { HojeProvider, useHoje } from './HojeProvider.jsx';
 const MENUS = {
   clinica: [['/clinica', 'Painel'], ['/clinica/pacientes', 'Pacientes'], ['/clinica/relatorios', 'Relatórios']],
   paciente: [['/paciente', 'Meu dia'], ['/paciente/plano', 'Meu plano'], ['/paciente/evolucao', 'Evolução']],
+  admin: [['/admin', 'Gerenciar clínicas']],
 };
 
 // Aviso em destaque quando chega a hora de uma rotina
@@ -43,7 +44,7 @@ function Casca({ perfil, children }) {
           <div className="ml-auto flex items-center gap-2">
             {perfil === 'paciente' && <Sino />}
             <span className="hidden text-[15px] text-suave sm:inline">{usuario.nome}</span>
-            <button className="rounded-full p-2 hover:bg-verde-claro" aria-label="Sair" onClick={() => { sair(); navegar('/'); }}>
+            <button className="rounded-full p-2 hover:bg-verde-claro" aria-label="Sair" onClick={() => { sair(); navegar(perfil === 'admin' ? '/admin/login' : '/'); }}>
               <LogOut size={20} />
             </button>
           </div>

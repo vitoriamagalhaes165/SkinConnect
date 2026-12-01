@@ -27,6 +27,7 @@ async function request(path, { method = 'GET', body, form } = {}) {
 export const api = {
   get: async (p) => (await request(p)).json(),
   post: async (p, body) => (await request(p, { method: 'POST', body })).json(),
+  patch: async (p, body) => (await request(p, { method: 'PATCH', body })).json(),
   upload: async (p, form) => (await request(p, { method: 'POST', form })).json(),
   baixar: async (p, nomeArquivo) => {
     const blob = await (await request(p)).blob();

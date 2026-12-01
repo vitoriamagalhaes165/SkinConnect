@@ -10,11 +10,13 @@ import pacienteRoutes from './routes/paciente.js';
 import relatorioRoutes from './routes/relatorios.js';
 import jwt from 'jsonwebtoken';
 import { pool } from './db.js';
+import adminRoutes from './routes/admin.js';
 
 const app = express();
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } })); // permite <img> vindo do frontend
 app.use(cors({ origin: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',') }));
 app.use(express.json({ limit: '100kb' }));
+app.use('/api/admin', adminRoutes);
 
 // Fotos protegidas por autenticação e permissão
 app.get('/uploads/:arquivo', async (req, res, next) => {
@@ -34,6 +36,25 @@ app.get('/uploads/:arquivo', async (req, res, next) => {
   } catch {
     return res.status(401).json({ erro: 'Sessão inválida ou expirada.' });
   }
+
+if (usuario.perfil === 'clinica') {
+  try {
+    const [[c]] = await pool.query(
+      'SELECT status FROM Clinicas WHERE id = ?',
+      [usuario.id]
+    );
+
+    if (!c || c.status !== 'aprovada') {
+      return res.status(403).json({
+        erro: 'Sua clínica não possui autorização de acesso.'
+      });
+    }
+  } catch {
+    return res.status(500).json({
+      erro: 'Erro ao verificar a autorização da clínica.'
+    });
+  }
+}
 
   const arquivo = req.params.arquivo;
 

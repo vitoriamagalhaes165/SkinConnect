@@ -14,7 +14,7 @@ const emailOk = (v) => typeof v === 'string' && /^\S+@\S+\.\S+$/.test(v.trim());
 const dataOk = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const horaOk = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
-// ---------- Painel ----------
+// Painel 
 r.get('/dashboard', async (req, res) => {
   const clinicaId = req.usuario.id;
   const [[clinica]] = await pool.query('SELECT nome FROM Clinicas WHERE id = ?', [clinicaId]);

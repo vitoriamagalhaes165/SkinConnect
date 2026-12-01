@@ -26,18 +26,23 @@ const sessao = (perfil, u) => ({
   usuario: { id: u.id, nome: u.nome, perfil },
 });
 
-async function criarClinica({ nome, responsavel, telefone, cidade, especialidade, email, senhaHash }) {
+async function criarClinica({ nome, responsavel, telefone, cidade, especialidade, email, senhaHash, cnpj }) {
   const [ins] = await pool.query(
-    `INSERT INTO Clinicas (nome, responsavel, telefone, cidade, especialidade, email, senha_hash, codigo)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [nome, responsavel, telefone, cidade, especialidade, email, senhaHash, gerarCodigo()]
+    `INSERT INTO Clinicas (nome, responsavel, telefone, cidade, especialidade, email, senha_hash, codigo, cnpj, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente')`,
+    [nome, responsavel, telefone, cidade, especialidade, email, senhaHash, gerarCodigo(), cnpj ?? null]
   );
   return { id: ins.insertId, nome };
 }
 
-// ---------- Clínica ----------
+// Clínica 
 r.post('/clinica/register', async (req, res) => {
   const b = req.body || {};
+  const cnpj = String(b.cnpj || '').replace(/[.\-\/\s]/g, '').toUpperCase();
+
+if (!/^[A-Z0-9]{12}[0-9]{2}$/.test(cnpj)) {
+    return res.status(400).json({ erro: 'Informe um CNPJ válido.' });
+}
   if (!texto(b.responsavel)) return res.status(400).json({ erro: 'Informe seu nome.' });
   if (!texto(b.nome)) return res.status(400).json({ erro: 'Informe o nome da clínica.' });
   if (!emailOk(b.email)) return res.status(400).json({ erro: 'Informe um e-mail válido.' });
@@ -47,8 +52,12 @@ r.post('/clinica/register', async (req, res) => {
       nome: b.nome.trim(), responsavel: b.responsavel.trim(), telefone: limpo(b.telefone),
       cidade: limpo(b.cidade), especialidade: limpo(b.especialidade),
       email: normEmail(b.email), senhaHash: await bcrypt.hash(b.senha, 10),
+      cnpj: cnpj,
     });
-    res.status(201).json(sessao('clinica', c));
+    res.status(201).json({
+      mensagem: 'Cadastro realizado com sucesso! Sua conta está pendente de aprovação. Aguarde a aprovação do administrador.',
+      status: 'pendente'
+    });
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ erro: 'Este e-mail já está cadastrado.' });
     throw e;
@@ -56,13 +65,30 @@ r.post('/clinica/register', async (req, res) => {
 });
 
 r.post('/clinica/login', async (req, res) => {
-  const [[c]] = await pool.query('SELECT id, nome, senha_hash FROM Clinicas WHERE email = ?', [normEmail(req.body?.email)]);
+  const [[c]] = await pool.query(
+    'SELECT id, nome, senha_hash, status FROM Clinicas WHERE email = ?',
+    [normEmail(req.body?.email)]
+  );
+
   if (!c?.senha_hash || !(await bcrypt.compare(String(req.body?.senha || ''), c.senha_hash)))
     return res.status(401).json({ erro: 'E-mail ou senha incorretos.' });
+
+  if (c.status === 'pendente')
+    return res.status(403).json({ erro: 'Sua conta está aguardando aprovação.' });
+
+  if (c.status === 'rejeitada')
+    return res.status(403).json({ erro: 'Seu cadastro foi rejeitado.' });
+
+  if (c.status === 'suspensa')
+    return res.status(403).json({ erro: 'Sua conta está suspensa.' });
+
+  if (c.status !== 'aprovada')
+    return res.status(403).json({ erro: 'Acesso não autorizado.' });
+
   res.json(sessao('clinica', c));
 });
 
-// ---------- Paciente ----------
+// Paciente 
 r.post('/paciente/register', async (req, res) => {
   const b = req.body || {};
   if (!texto(b.nome)) return res.status(400).json({ erro: 'Informe seu nome.' });
@@ -110,7 +136,7 @@ r.post('/paciente/login', async (req, res) => {
   res.json(sessao('paciente', p));
 });
 
-// ---------- Google ----------
+// Google 
 r.post('/google', async (req, res) => {
   const { credential, perfil } = req.body || {};
   if (!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({ erro: 'Login com Google não está configurado.' });
@@ -127,10 +153,39 @@ r.post('/google', async (req, res) => {
   const email = normEmail(dados.email);
   const nome = dados.name || email.split('@')[0];
 
-  if (perfil === 'clinica') {
-    const [[c]] = await pool.query('SELECT id, nome FROM Clinicas WHERE email = ?', [email]);
-    return res.json(sessao('clinica', c || (await criarClinica({ nome, responsavel: nome, email, senhaHash: null }))));
-  }
+ if (perfil === 'clinica') {
+  const [[c]] = await pool.query(
+    'SELECT id, nome, status FROM Clinicas WHERE email = ?',
+    [email]
+  );
+
+  if (!c)
+    return res.status(403).json({
+      erro: 'Realize o cadastro da clínica com seu CNPJ primeiro.'
+    });
+
+  if (c.status === 'pendente')
+    return res.status(403).json({
+      erro: 'Sua conta está aguardando aprovação.'
+    });
+
+  if (c.status === 'rejeitada')
+    return res.status(403).json({
+      erro: 'Seu cadastro foi rejeitado.'
+    });
+
+  if (c.status === 'suspensa')
+    return res.status(403).json({
+      erro: 'Sua conta está suspensa.'
+    });
+
+  if (c.status !== 'aprovada')
+    return res.status(403).json({
+      erro: 'Acesso não autorizado.'
+    });
+
+  return res.json(sessao('clinica', c));
+}
   const [[p]] = await pool.query('SELECT id, nome FROM Pacientes WHERE email = ?', [email]);
   if (p) {
     await pool.query('UPDATE Pacientes SET conta_vinculada = 1 WHERE id = ?', [p.id]);
@@ -140,7 +195,7 @@ r.post('/google', async (req, res) => {
   res.json(sessao('paciente', { id: ins.insertId, nome }));
 });
 
-// ---------- Recuperação de senha ----------
+//  Recuperação de senha 
 r.post('/esqueci-senha', async (req, res) => {
   const { email, perfil } = req.body || {};
   if (!TABELA[perfil] || !emailOk(email)) return res.status(400).json({ erro: 'Informe um e-mail válido.' });
@@ -177,6 +232,32 @@ r.post('/redefinir-senha', async (req, res) => {
   await pool.query(`UPDATE ${TABELA[perfil]} SET senha_hash = ?${extra} WHERE id = ?`, [await bcrypt.hash(senha, 10), t.usuario_id]);
   await pool.query('UPDATE RedefinicoesSenha SET usado = 1 WHERE id = ?', [t.id]);
   res.json({ ok: true });
+});
+
+// Login do administrador
+r.post('/admin/login', async (req, res) => {
+  const { email, senha } = req.body || {};
+
+  try {
+    const [[a]] = await pool.query(
+      'SELECT id, nome, senha_hash FROM Administradores WHERE email = ?',
+      [normEmail(email)]
+    );
+
+    if (!a || !(await bcrypt.compare(String(senha || ''), a.senha_hash))) {
+      return res.status(401).json({
+        erro: 'E-mail ou senha incorretos.'
+      });
+    }
+
+    return res.json(sessao('admin', a));
+
+  } catch (e) {
+    console.error('Erro ao realizar login do administrador:', e.code || e.name);
+    return res.status(500).json({
+      erro: 'Erro ao realizar login do administrador.'
+    });
+  }
 });
 
 export default r;
