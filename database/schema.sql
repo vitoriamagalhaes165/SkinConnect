@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS Clinicas (
   senha_hash    VARCHAR(100) NULL,              
   codigo        CHAR(8) NOT NULL UNIQUE,  
   cnpj          CHAR(14) NULL,
+  CONSTRAINT uq_clinicas_cnpj UNIQUE (cnpj),
   status        ENUM('pendente','aprovada', 'rejeitada', 'suspensa') NOT NULL DEFAULT 'pendente',       
   criado_em     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;

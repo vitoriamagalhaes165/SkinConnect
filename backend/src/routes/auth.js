@@ -7,6 +7,8 @@ import { pool } from '../db.js';
 import { assinarToken } from '../middleware/auth.js';
 import { enviarEmail } from '../services/email.js';
 import { TIPOS_PELE } from '../services/adesao.js';
+import { validarCnpj } from '../utils/cnpj.js';
+import { consultarCnpj } from '../services/consultaCnpj.js';
 
 const r = Router();
 const google = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -40,14 +42,45 @@ r.post('/clinica/register', async (req, res) => {
   const b = req.body || {};
   const cnpj = String(b.cnpj || '').replace(/[.\-\/\s]/g, '').toUpperCase();
 
-if (!/^[A-Z0-9]{12}[0-9]{2}$/.test(cnpj)) {
+  if (!validarCnpj(cnpj)) {
     return res.status(400).json({ erro: 'Informe um CNPJ válido.' });
-}
+  }
   if (!texto(b.responsavel)) return res.status(400).json({ erro: 'Informe seu nome.' });
   if (!texto(b.nome)) return res.status(400).json({ erro: 'Informe o nome da clínica.' });
   if (!emailOk(b.email)) return res.status(400).json({ erro: 'Informe um e-mail válido.' });
   if (!senhaOk(b.senha)) return res.status(400).json({ erro: 'A senha deve ter pelo menos 8 caracteres.' });
   try {
+    let empresa;
+
+    try {
+      empresa = await consultarCnpj(cnpj);
+    } catch (erro) {
+      return res.status(503).json({
+        erro: 'Consulta de CNPJ indisponível. Tente novamente mais tarde.'
+      });
+    }
+
+    if (!empresa) {
+      return res.status(400).json({
+        erro: 'CNPJ não encontrado.'
+      });
+    }
+
+    if (!empresa.ativa) {
+      return res.status(400).json({
+        erro: 'O CNPJ informado não está ativo.'
+      });
+    }
+    const [clinicas] = await pool.query(
+      'SELECT cnpj FROM Clinicas WHERE cnpj = ? LIMIT 1',
+      [cnpj]
+    );
+
+    if (clinicas.length > 0) {
+      return res.status(409).json({
+        erro: 'Este CNPJ já está cadastrado.'
+      });
+    }
     const c = await criarClinica({
       nome: b.nome.trim(), responsavel: b.responsavel.trim(), telefone: limpo(b.telefone),
       cidade: limpo(b.cidade), especialidade: limpo(b.especialidade),
@@ -59,7 +92,17 @@ if (!/^[A-Z0-9]{12}[0-9]{2}$/.test(cnpj)) {
       status: 'pendente'
     });
   } catch (e) {
-    if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ erro: 'Este e-mail já está cadastrado.' });
+    if (e.code === 'ER_DUP_ENTRY') {
+      if (e.sqlMessage?.includes('uq_clinicas_cnpj')) {
+        return res.status(409).json({
+          erro: 'Este CNPJ já está cadastrado.'
+        });
+      }
+
+      return res.status(409).json({
+        erro: 'Este e-mail já está cadastrado.'
+      });
+    }
     throw e;
   }
 });
@@ -153,39 +196,39 @@ r.post('/google', async (req, res) => {
   const email = normEmail(dados.email);
   const nome = dados.name || email.split('@')[0];
 
- if (perfil === 'clinica') {
-  const [[c]] = await pool.query(
-    'SELECT id, nome, status FROM Clinicas WHERE email = ?',
-    [email]
-  );
+  if (perfil === 'clinica') {
+    const [[c]] = await pool.query(
+      'SELECT id, nome, status FROM Clinicas WHERE email = ?',
+      [email]
+    );
 
-  if (!c)
-    return res.status(403).json({
-      erro: 'Realize o cadastro da clínica com seu CNPJ primeiro.'
-    });
+    if (!c)
+      return res.status(403).json({
+        erro: 'Realize o cadastro da clínica com seu CNPJ primeiro.'
+      });
 
-  if (c.status === 'pendente')
-    return res.status(403).json({
-      erro: 'Sua conta está aguardando aprovação.'
-    });
+    if (c.status === 'pendente')
+      return res.status(403).json({
+        erro: 'Sua conta está aguardando aprovação.'
+      });
 
-  if (c.status === 'rejeitada')
-    return res.status(403).json({
-      erro: 'Seu cadastro foi rejeitado.'
-    });
+    if (c.status === 'rejeitada')
+      return res.status(403).json({
+        erro: 'Seu cadastro foi rejeitado.'
+      });
 
-  if (c.status === 'suspensa')
-    return res.status(403).json({
-      erro: 'Sua conta está suspensa.'
-    });
+    if (c.status === 'suspensa')
+      return res.status(403).json({
+        erro: 'Sua conta está suspensa.'
+      });
 
-  if (c.status !== 'aprovada')
-    return res.status(403).json({
-      erro: 'Acesso não autorizado.'
-    });
+    if (c.status !== 'aprovada')
+      return res.status(403).json({
+        erro: 'Acesso não autorizado.'
+      });
 
-  return res.json(sessao('clinica', c));
-}
+    return res.json(sessao('clinica', c));
+  }
   const [[p]] = await pool.query('SELECT id, nome FROM Pacientes WHERE email = ?', [email]);
   if (p) {
     await pool.query('UPDATE Pacientes SET conta_vinculada = 1 WHERE id = ?', [p.id]);
