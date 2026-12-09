@@ -139,11 +139,12 @@ r.post('/pacientes/:id/planos', async (req, res) => {
       return res.status(404).json({ erro: 'Paciente não encontrado.' });
     }
     // o novo plano substitui o anterior
-    await conn.query(
-      `UPDATE Planos SET ativo = 0, data_fim = GREATEST(data_inicio, LEAST(COALESCE(data_fim, CURDATE()), CURDATE() - INTERVAL 1 DAY)
-        WHERE paciente_id = ? AND ativo = 1`,
-      [pac.id]
-    );
+   await conn.query(
+  `UPDATE Planos SET ativo = 0,
+   data_fim = GREATEST(data_inicio, LEAST(COALESCE(data_fim, CURDATE()), CURDATE() - INTERVAL 1 DAY))
+   WHERE paciente_id = ? AND ativo = 1`,
+  [pac.id]
+);
     const [ins] = await conn.query(
       `INSERT INTO Planos (clinica_id, paciente_id, titulo, objetivo, descricao, data_inicio, data_fim)
        VALUES (?, ?, ?, ?, ?, COALESCE(?, CURDATE()), ?)`,
