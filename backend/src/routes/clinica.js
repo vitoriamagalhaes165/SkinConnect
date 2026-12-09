@@ -140,7 +140,7 @@ r.post('/pacientes/:id/planos', async (req, res) => {
     }
     // o novo plano substitui o anterior
     await conn.query(
-      `UPDATE Planos SET ativo = 0, data_fim = LEAST(COALESCE(data_fim, CURDATE()), CURDATE() - INTERVAL 1 DAY)
+      `UPDATE Planos SET ativo = 0, data_fim = GREATEST(data_inicio, LEAST(COALESCE(data_fim, CURDATE()), CURDATE() - INTERVAL 1 DAY)
         WHERE paciente_id = ? AND ativo = 1`,
       [pac.id]
     );
